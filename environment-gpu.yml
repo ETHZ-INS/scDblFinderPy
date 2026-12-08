@@ -1,0 +1,27 @@
+# GPU environment for scDblFinderPy (use_gpu=True).
+#
+#   conda env create -f environment-gpu.yml
+#   conda activate scdblfinder-gpu
+#
+# Built for NVIDIA drivers supporting CUDA 13 (check "CUDA Version" in
+# nvidia-smi). For a CUDA 12 driver, change "13" to "12" in the two lines
+# marked "CUDA" below.
+name: scdblfinder-gpu
+channels:
+  - rapidsai
+  - conda-forge
+  - nvidia
+dependencies:
+  - python=3.12
+  - cuda-version>=13.0,<14        # CUDA
+  - cuml=26.4
+  - cugraph=26.4
+  - cuvs=26.4
+  # Same versions as pyproject.toml, so pip keeps conda's builds
+  - numpy=2.4.3
+  - pandas=2.3.3
+  - scipy=1.16.3
+  - pip
+  - pip:
+      - rapids-singlecell-cu13==0.15.0   # CUDA
+      - -e .

@@ -24,8 +24,8 @@ dependencies = [
 # GPU acceleration (use_gpu=True) additionally requires rapids-singlecell,
 # cuml, cudf, cugraph and cuvs, which are compiled CUDA extensions that
 # NVIDIA distributes through conda/mamba rather than PyPI wheels — there is
-# no pip extra for this. See the README's GPU setup section for the conda
-# recipe.
+# no pip extra for this. Use environment-gpu.yml instead (see the README's
+# GPU setup section).
 
 [project.scripts]
 scDblFinderPy = "scDblFinderPy.scDblFinder:main"

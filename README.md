@@ -48,7 +48,7 @@ cd scDblFinderPy
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
-pip install git+https://github.com/ETHZ-INS/scDblFinderPy.git
+pip install .        # or, for development: pip install -e .
 ```
 
 This installs the package, its `scDblFinderPy` CLI command, and the exact
@@ -56,84 +56,56 @@ dependency versions pinned in `pyproject.toml`. Versions are pinned exactly
 because minor releases of these libraries can shift doublet scores enough to
 change calls near the threshold.
 
-To modify the code, install from a local clone instead:
-
-```bash
-git clone https://github.com/ETHZ-INS/scDblFinderPy.git
-cd scDblFinderPy
-python3 -m venv .venv
-source .venv/bin/activate
-pip install --upgrade pip
-pip install -e .   # editable: edits take effect without reinstalling
-```
-
 ### Optional — GPU acceleration (via `conda`)
 
 With `use_gpu=True`, clustering, PCA and neighbor search run via
-`rapids-singlecell` (cuML/cuGraph), and XGBoost trains on the GPU. The GPU
-stack is built with conda first; this package and its pure-Python
-dependencies are then added with pip **inside the same conda environment**
-(not the venv above). Requires an NVIDIA GPU and `conda` (or `mamba`); on
-an HPC cluster, run these steps on a GPU node (or load the cluster's
-conda/CUDA modules first, if it provides them).
+`rapids-singlecell` (cuML/cuGraph), and XGBoost trains on the GPU. The whole
+GPU environment (the RAPIDS CUDA stack, `rapids-singlecell`, this package and
+its pinned dependencies) is defined in
+[`environment-gpu.yml`](environment-gpu.yml) and installed with one command.
+Requires an NVIDIA GPU and `conda`. On an HPC cluster, run these steps on a
+GPU node, and load the cluster's conda module first if it has one.
 
-**Step 1 — check your CUDA driver version.**
+**Step 1: check your CUDA driver version.**
 
 ```bash
-nvidia-smi   # "CUDA Version" (top right) is the highest CUDA your driver supports
+nvidia-smi   # "CUDA Version" (top right) must be 13.x or higher
 ```
 
-**Step 2 — get the source code.**
+If it shows 12.x, open `environment-gpu.yml` and change `13` to `12` in the
+two lines marked `# CUDA` before step 3.
+
+**Step 2: get the source code.**
 
 ```bash
 git clone https://github.com/ETHZ-INS/scDblFinderPy.git
 cd scDblFinderPy
 ```
 
-**Step 3 — create the conda environment with the RAPIDS GPU stack.** This
-is the configuration the package was tested with; if it doesn't match your
-driver, use the [RAPIDS release selector](https://docs.rapids.ai/install/)
-to get the right `conda create` command, selecting at least `cuml`,
-`cugraph` and `cuvs` (`cuvs` provides the GPU neighbor search `cuml` needs).
+**Step 3: create and activate the environment.**
 
 ```bash
-conda create -n scdblfinder-gpu -c rapidsai -c conda-forge -c nvidia \
-    cuml=26.4 cugraph=26.4 cuvs=26.4 python=3.12 'cuda-version>=12.0,<=13.2'
+conda env create -f environment-gpu.yml
 conda activate scdblfinder-gpu
 ```
 
-Conda may print a notice that some CUDA packages will no longer be updated
-on the `nvidia` channel after Aug 7, 2026. This is informational and does
-not affect the install.
+This installs the package in editable mode (`pip install -e .`), so edits to
+the cloned code take effect without reinstalling. Conda may print a notice
+that some CUDA packages will no longer be updated on the `nvidia` channel
+after Aug 7, 2026. You can ignore it; it does not affect the install.
 
-**Step 4 — install `rapids-singlecell`, this package, and its remaining
-dependencies with pip.** Run this from the `scDblFinderPy` folder cloned in
-step 2. `--no-deps` stops pip from replacing the numpy/scipy/pandas builds
-conda resolved for the CUDA stack.
+**Step 4: verify the install** (on a machine with a GPU).
 
 ```bash
-# Use the suffix matching the CUDA version conda installed: -cu12 or -cu13
-# (check with: conda list cuda-version)
-pip install rapids-singlecell-cu13 xgboost==3.2.0
-pip install --no-deps .        # or, for development: pip install --no-deps -e .
-pip install anndata==0.12.13 scanpy==1.12.1 scikit-learn==1.8.0 \
-    statsmodels==0.14.6 leidenalg==0.11.0 igraph==1.0.0
-```
-
-These versions match the pins in `pyproject.toml`. The PyPI `xgboost` wheel
-already includes GPU support.
-
-**Step 5 — verify the install** (on a machine with a GPU):
-
-```bash
-python -c "import rapids_singlecell, cuml, cupy; print('GPU stack OK')"
-python -c "import cupy; print('GPUs visible:', cupy.cuda.runtime.getDeviceCount())"
-python -c "from scDblFinderPy.scDblFinder import compute_doublet_score; print('scDblFinderPy OK')"
+python -c "import rapids_singlecell, cuml, cupy; print('GPUs visible:', cupy.cuda.runtime.getDeviceCount())"
 scDblFinderPy --help
 ```
 
-Tested with `rapids-singlecell==0.15.0`, `cuml==26.4.0`, `cudf==26.4.0`,
-`cugraph==26.4.0`, `cuvs==26.4.0`, `cupy==14.0.1`.
+Tested on an NVIDIA L4 (driver 580, CUDA 13.0) with `rapids-singlecell==0.15.0`,
+`cuml==26.4.0`, `cugraph==26.4.0`, `cuvs==26.4.0`, `cupy==14.2.0`. If your
+driver doesn't fit this setup, use the
+[RAPIDS release selector](https://docs.rapids.ai/install/) to find matching
+`cuml`/`cugraph`/`cuvs` versions and update `environment-gpu.yml` to match.
 
 ## Command-line interface
 
