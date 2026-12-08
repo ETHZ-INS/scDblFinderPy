@@ -43,6 +43,8 @@ python3 --version   # must be 3.12+
 ### Install (CPU, via `venv`)
 
 ```bash
+git clone https://github.com/ETHZ-INS/scDblFinderPy.git
+cd scDblFinderPy
 python3 -m venv .venv
 source .venv/bin/activate
 pip install --upgrade pip
