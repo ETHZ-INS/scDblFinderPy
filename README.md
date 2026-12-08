@@ -22,34 +22,25 @@ At a high level, the pipeline is:
 
 ## Setup
 
-There are two independent installation paths below, depending on whether you
-need GPU acceleration:
-- **CPU-only:** a plain `venv`, described in
+There are two independent installation paths. Pick one and don't mix them:
+- **CPU-only:** a plain `venv`, see
   [Install (CPU, via `venv`)](#install-cpu-via-venv).
-- **GPU (`use_gpu=True`):** a `conda` environment, described in
+- **GPU (`use_gpu=True`):** a `conda` environment, see
   [Optional — GPU acceleration (via `conda`)](#optional--gpu-acceleration-via-conda).
-  This is
-  required because the CUDA packages (`cuml`, `cugraph`, etc.) are only
-  distributed via conda, not pip/venv.
-
-Pick one based on your needs — don't mix the two (e.g. don't try to `pip
-install` the GPU stack into the venv from the CPU path).
+  The CUDA packages (`cuml`, `cugraph`, etc.) are distributed via conda, not
+  pip, so they cannot be installed into the CPU venv.
 
 ### Requirements
 
-Python **3.12 or later**. The pinned dependency versions below (in
-particular `scanpy==1.12.1` and `numpy==2.4.3`) don't publish wheels for
-Python 3.10 or 3.11, so installing will fail on those versions with a
-"Could not find a version that satisfies the requirement" error. Check your
-interpreter before creating the virtual environment below:
+Python **3.12 or later**. Some pinned dependencies (e.g. `scanpy==1.12.1`,
+`numpy==2.4.3`) have no wheels for Python 3.10/3.11, so installation fails
+there with a "Could not find a version that satisfies the requirement" error.
 
 ```bash
 python3 --version   # must be 3.12+
 ```
 
 ### Install (CPU, via `venv`)
-
-Install directly from GitHub:
 
 ```bash
 python3 -m venv .venv
@@ -58,17 +49,12 @@ pip install --upgrade pip
 pip install git+https://github.com/ETHZ-INS/scDblFinderPy.git
 ```
 
-This installs the exact dependency versions pinned in `pyproject.toml`
-(`numpy`, `pandas`, `scipy`, `anndata`, `scanpy`, `scikit-learn`, `xgboost`,
-`statsmodels`, `leidenalg`, `igraph`) and registers `scDblFinderPy` as a
-normal importable package, plus the `scDblFinderPy` CLI command — no
-`sys.path` hacks needed. The versions are pinned exactly, rather than left as
-open ranges, because minor version differences in these libraries can shift
-doublet scores enough to change calls near the threshold — pinning keeps
-results reproducible across machines and over time.
+This installs the package, its `scDblFinderPy` CLI command, and the exact
+dependency versions pinned in `pyproject.toml`. Versions are pinned exactly
+because minor releases of these libraries can shift doublet scores enough to
+change calls near the threshold.
 
-If you want to modify the code, or you need a local checkout for the GPU
-setup below, clone the repository and install from it instead:
+To modify the code, install from a local clone instead:
 
 ```bash
 git clone https://github.com/ETHZ-INS/scDblFinderPy.git
@@ -81,26 +67,32 @@ pip install -e .   # editable: edits take effect without reinstalling
 
 ### Optional — GPU acceleration (via `conda`)
 
-When `use_gpu=True`, clustering/PCA/neighbor search run via
-`rapids-singlecell` (cuML/cuGraph under the hood) and XGBoost trains on the
-GPU (`device='cuda'`).
+With `use_gpu=True`, clustering, PCA and neighbor search run via
+`rapids-singlecell` (cuML/cuGraph), and XGBoost trains on the GPU. The GPU
+stack is built with conda first; this package and its pure-Python
+dependencies are then added with pip **inside the same conda environment**
+(not the venv above). Requires an NVIDIA GPU and `conda` (or `mamba`); on
+an HPC cluster, run these steps on a GPU node (or load the cluster's
+conda/CUDA modules first, if it provides them).
 
-**Do not try to `pip install rapids-singlecell cuml` into a plain venv** —
-`cuml`, `cudf`, and `cugraph` are compiled CUDA extensions that NVIDIA
-distributes through conda/mamba, matched to your CUDA toolkit and driver
-version. A bare pip install of these will not work on most machines. The
-supported path is: build the GPU stack with conda first, then layer this
-package's pure-Python dependencies on top with pip — **not** into the venv
-from the Install section above, since that would fight with conda over
-which numpy/scipy/pandas build is active.
+**Step 1 — check your CUDA driver version.**
 
-**Step 1 — create the conda environment with the RAPIDS GPU stack.** Use the
-[RAPIDS release selector](https://docs.rapids.ai/install/) to get the exact
-`conda create` command for your CUDA toolkit/driver version and Python
-3.12+, selecting at least `cuml`, `cugraph`, and `cuvs` (this also pulls in
-`cudf` and `cupy` as dependencies). `cuvs` provides the GPU nearest-neighbor
-search backend `cuml` relies on, so it must be installed alongside `cuml`
-and `cugraph` here. This package was developed and tested against:
+```bash
+nvidia-smi   # "CUDA Version" (top right) is the highest CUDA your driver supports
+```
+
+**Step 2 — get the source code.**
+
+```bash
+git clone https://github.com/ETHZ-INS/scDblFinderPy.git
+cd scDblFinderPy
+```
+
+**Step 3 — create the conda environment with the RAPIDS GPU stack.** This
+is the configuration the package was tested with; if it doesn't match your
+driver, use the [RAPIDS release selector](https://docs.rapids.ai/install/)
+to get the right `conda create` command, selecting at least `cuml`,
+`cugraph` and `cuvs` (`cuvs` provides the GPU neighbor search `cuml` needs).
 
 ```bash
 conda create -n scdblfinder-gpu -c rapidsai -c conda-forge -c nvidia \
@@ -108,49 +100,38 @@ conda create -n scdblfinder-gpu -c rapidsai -c conda-forge -c nvidia \
 conda activate scdblfinder-gpu
 ```
 
-During this step conda may print an "nvidia" channel notice about several
-CUDA packages (`cuda`, `cudnn`, `nccl`, etc.) no longer receiving updates on
-the `nvidia` channel after Aug 7, 2026, and pointing to the `defaults` or
-`conda-forge` channels for future updates. This is an informational notice,
-not an error — existing packages and environments keep working, and it does
-not affect this install. It's only worth acting on if you hit missing
-updates for those packages in a future environment.
+Conda may print a notice that some CUDA packages will no longer be updated
+on the `nvidia` channel after Aug 7, 2026. This is informational and does
+not affect the install.
 
-**Step 2 — layer `rapids-singlecell` and this package's remaining
-dependencies on top, via pip, inside that same conda environment.** Use
-`--no-deps` for this package so pip doesn't try to reinstall numpy/scipy/
-pandas over the versions conda just resolved for the CUDA stack:
+**Step 4 — install `rapids-singlecell`, this package, and its remaining
+dependencies with pip.** Run this from the `scDblFinderPy` folder cloned in
+step 2. `--no-deps` stops pip from replacing the numpy/scipy/pandas builds
+conda resolved for the CUDA stack.
 
 ```bash
-# rapids-singlecell ships CUDA-version-suffixed PyPI builds; match it to the
-# cuda-version conda just installed (e.g. -cu12 or -cu13):
+# Use the suffix matching the CUDA version conda installed: -cu12 or -cu13
+# (check with: conda list cuda-version)
 pip install rapids-singlecell-cu13 xgboost==3.2.0
-pip install --no-deps .
-# or, for local development: pip install --no-deps -e .
+pip install --no-deps .        # or, for development: pip install --no-deps -e .
 pip install anndata==0.12.13 scanpy==1.12.1 scikit-learn==1.8.0 \
     statsmodels==0.14.6 leidenalg==0.11.0 igraph==1.0.0
 ```
 
-These versions match the pins in `pyproject.toml` (see the note on pinning
-in the [Install (CPU, via `venv`)](#install-cpu-via-venv) section above) —
-installing
-unpinned versions here risks pulling in newer releases that conflict with
-what `cuml`/`rapids-singlecell` expect, or that shift doublet scores
-relative to the tested configuration.
+These versions match the pins in `pyproject.toml`. The PyPI `xgboost` wheel
+already includes GPU support.
 
-(`xgboost`'s regular PyPI wheel already includes GPU support via
-`device='cuda'`; RAPIDS' own conda channel also ships a GPU-enabled build if
-you prefer installing it alongside `cuml`/`cugraph` in step 1 instead.)
-
-Verify the install picked up the GPU stack before running anything real:
+**Step 5 — verify the install** (on a machine with a GPU):
 
 ```bash
 python -c "import rapids_singlecell, cuml, cupy; print('GPU stack OK')"
+python -c "import cupy; print('GPUs visible:', cupy.cuda.runtime.getDeviceCount())"
+python -c "from scDblFinderPy.scDblFinder import compute_doublet_score; print('scDblFinderPy OK')"
+scDblFinderPy --help
 ```
 
-This was developed and tested against `rapids-singlecell==0.15.0`,
-`cuml==26.4.0`, `cudf==26.4.0`, `cugraph==26.4.0`, `cuvs==26.4.0`,
-`cupy==14.0.1`.
+Tested with `rapids-singlecell==0.15.0`, `cuml==26.4.0`, `cudf==26.4.0`,
+`cugraph==26.4.0`, `cuvs==26.4.0`, `cupy==14.0.1`.
 
 ## Command-line interface
 
