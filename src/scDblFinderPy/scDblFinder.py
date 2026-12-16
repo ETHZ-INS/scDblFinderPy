@@ -399,11 +399,9 @@ def compute_doublet_score(
     scores = (cxds_vals + ratio_vals / max(float(np.max(ratio_vals)), 1e-12)) / 2.0
     adata_combined.obs['scDblFinder_score'] = scores
 
-    # Match .scDblscore default handling when dbr.sd is not provided.
     d_tmp = adata_combined.obs[['src']].copy()
     gdbr = _gdbr(d_tmp, dbr=dbr, dbr_per1k=dbr_per1k)
-    # scDblFinder >= 1.29: dbr.sd <- 0.5 * gdbr + 0.025 (was 0.3 in <= 1.27).
-    dbr_sd_eff = dbr_sd if dbr_sd is not None else (0.5 * gdbr + 0.025)
+    dbr_sd_eff = dbr_sd if dbr_sd is not None else (0.3 * gdbr + 0.025)
 
     # Prepare training data after KNN-derived features have been added.
     # This mirrors the R flow, where the scorer sees the full post-KNN table.
