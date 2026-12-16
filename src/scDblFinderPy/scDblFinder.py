@@ -550,36 +550,18 @@ def compute_doublet_score(
                 mean_col = f"test-{score_metric}-mean"
                 std_col = f"test-{score_metric}-std"
 
-                # A single 5-fold CV run's round-by-round curve is noisy enough
-                # (round-to-round wobble comparable in size to the CPU/GPU
-                # 'hist' quantile-sketch numerical differences) that the
-                # "first round under threshold" rule below can pick a
-                # substantially different n_estimators purely from that noise
-                # -- observed as CPU vs GPU choosing e.g. 56 vs 87 rounds on
-                # identical data, which then compounds over the sequential
-                # boosting rounds into a materially different model. Repeating
-                # CV with several folds/seeds and averaging the curves smooths
-                # out that per-round wobble so the crossing point reflects the
-                # true (device-independent) trend instead of the noise.
-                cv_curves = []
-                for _rep in range(3):
-                    cv_seed = int(central_rng.integers(0, 2 ** 31 - 1))
-                    cv_res_rep = xgb.cv(
-                        params,
-                        dtrain,
-                        num_boost_round=200,
-                        nfold=8,
-                        early_stopping_rounds=2,
-                        metrics={score_metric},
-                        seed=cv_seed,
-                        verbose_eval=False
-                    )
-                    cv_curves.append(cv_res_rep)
-
-                min_len = min(len(c) for c in cv_curves)
-                cv_results = pd.concat(
-                    [c.iloc[:min_len].reset_index(drop=True) for c in cv_curves]
-                ).groupby(level=0)[[mean_col, std_col]].mean()
+                # Single 5-fold CV run, as in R's .xgbtrain (nfold = 5).
+                cv_seed = int(central_rng.integers(0, 2 ** 31 - 1))
+                cv_results = xgb.cv(
+                    params,
+                    dtrain,
+                    num_boost_round=200,
+                    nfold=5,
+                    early_stopping_rounds=2,
+                    metrics={score_metric},
+                    seed=cv_seed,
+                    verbose_eval=False
+                ).reset_index(drop=True)
 
                 best_idx = cv_results[mean_col].idxmin()
                 
